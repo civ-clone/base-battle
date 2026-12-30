@@ -122,13 +122,17 @@ class FollowOrders extends Strategy_1.default {
     // A step nearer to `to`, or along at the same distance where every nearer way is blocked, which is then all it does
     //  this turn: with nothing to pay for a step (a railroad), it would go back and forth for ever. Never back.
     step(unit, to) {
-        const from = unit.tile(), afloat = unit instanceof Naval_1.default, steps = (0, exports.stepsTo)(to, (tile) => 
-        // Where it is counts, though it be aboard, and a ship goes into a port.
-        tile === from ||
-            ((0, CanEnter_1.canEnter)(unit, tile, from, this.game.rules) &&
-                (afloat
-                    ? tile.isWater() || this.game.cities.getByTile(tile) !== null
-                    : tile.isLand()))), now = steps.get(from);
+        const from = unit.tile(), afloat = unit instanceof Naval_1.default, steps = (0, exports.stepsTo)(to, (tile) => {
+            var _a;
+            // Where it is counts, though it be aboard, and a ship goes into its own ports.
+            return tile === from ||
+                ((0, CanEnter_1.canEnter)(unit, tile, from, this.game.rules) &&
+                    (afloat
+                        ? tile.isWater() ||
+                            tile === to ||
+                            ((_a = this.game.cities.getByTile(tile)) === null || _a === void 0 ? void 0 : _a.player()) === unit.player()
+                        : tile.isLand()));
+        }), now = steps.get(from);
         if (now === undefined || now === 0) {
             return false;
         }

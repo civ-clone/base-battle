@@ -46,8 +46,8 @@ export type CombatOptions = {
   firepower?: number;
   /**
    * Those who strike from where they can hardly be struck: when one of `units` attacks, each round it loses costs it
-   *  only `taken` of what it would, from 0 to 1. It still fights until one side falls. At 0 it could never lose, and
-   *  every attack of it would kill.
+   *  only `taken` of what it would, from 0 to 1, to the nearest sixteenth. It still fights until one side falls. At 0
+   *  it could never lose, and every attack of it would kill.
    */
   volleys?: {
     units: readonly Kind[];

@@ -166,6 +166,31 @@ describe('volleys and firepower', (): void => {
     );
     expect(odds()).above(plain);
   });
+
+  it('takes a share that comes out even, so nobody is left standing with nothing', async (): Promise<void> => {
+    const { act, game, harold, unit, william } = await setUp();
+
+    game.rules.register(
+      ...combatRules(game, {
+        id: 'volleys',
+        hitPoints: [],
+        volleys: { units: [Horse], taken: 0.2 },
+      })
+    );
+
+    for (let fought = 0; fought < 400; fought++) {
+      const horse = unit(william, Horse, 3, 2),
+        king = unit(harold, Guard, 2, 2);
+
+      act(horse, 2, 2);
+
+      const [won, lost] = horse.destroyed() ? [king, horse] : [horse, king];
+
+      expect(lost.destroyed()).true;
+      expect(won.damage()).below(10);
+      won.destroy();
+    }
+  });
 });
 
 describe('a feigned retreat', (): void => {

@@ -33,7 +33,7 @@ import strength from '@civ-clone/core-unit/strength';
  *  - `hold`: stay on its tile, and fight only who comes beside it. With `dig`, it digs in where it can when there is
  *     nobody it would fight. A unit dug in isn't asked again, as it is at rest: it stays until it is moved or beaten.
  *  - `advance`: go to `to`, by land or by water as it goes, fighting who is in the way, landing where it is aboard a
- *     ship beside the way, and taking an enemy's city it finds empty.
+ *     ship beside the way, and taking an enemy's city it finds empty. Nobody aboard is asked while they are stowed: wake them to land.
  *  - `withdraw`: go to `to`, and fight nobody.
  *
  * It attacks beside it where it would win at least `odds` of the time (0 for whatever the cost, over 1 for never).
@@ -209,11 +209,13 @@ export class FollowOrders extends Strategy {
       steps = stepsTo(
         to,
         (tile: Tile): boolean =>
-          // Where it is counts, though it be aboard, and a ship goes into a port.
+          // Where it is counts, though it be aboard, and a ship goes into its own ports.
           tile === from ||
           (canEnter(unit, tile, from, this.game.rules) &&
             (afloat
-              ? tile.isWater() || this.game.cities.getByTile(tile) !== null
+              ? tile.isWater() ||
+                tile === to ||
+                this.game.cities.getByTile(tile)?.player() === unit.player()
               : tile.isLand()))
       ),
       now = steps.get(from);

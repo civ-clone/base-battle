@@ -11,7 +11,10 @@ export declare const beside: (
   tile: Tile,
   wanted: (unit: Unit) => boolean
 ) => Unit[];
-/** Those on `tile` itself besides `unit`, and those beside it, that are `unit`'s own player's. */
+/**
+ * Those on `tile` itself besides `unit`, and those beside it, that are `unit`'s own player's and stand on the same kind
+ *  of tile, land or water: a man aboard a ship is no help to the line on the shore.
+ */
 export declare const comrades: (
   units: UnitRegistry,
   unit: Unit,

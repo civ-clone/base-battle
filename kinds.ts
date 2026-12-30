@@ -22,14 +22,20 @@ export const beside = (
       units.getByTile(neighbour).filter(wanted)
     );
 
-/** Those on `tile` itself besides `unit`, and those beside it, that are `unit`'s own player's. */
+/**
+ * Those on `tile` itself besides `unit`, and those beside it, that are `unit`'s own player's and stand on the same kind
+ *  of tile, land or water: a man aboard a ship is no help to the line on the shore.
+ */
 export const comrades = (
   units: UnitRegistry,
   unit: Unit,
   wanted: (unit: Unit) => boolean
 ): Unit[] => {
   const own = (other: Unit): boolean =>
-    other !== unit && other.player() === unit.player() && wanted(other);
+    other !== unit &&
+    other.player() === unit.player() &&
+    other.tile().isLand() === unit.tile().isLand() &&
+    wanted(other);
 
   return [
     ...units.getByTile(unit.tile()).filter(own),

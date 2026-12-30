@@ -14,6 +14,9 @@ const Yield_1 = require("@civ-clone/core-unit/Rules/Yield");
 const combatRoundsRules_1 = require("@civ-clone/base-combat-rounds/lib/combatRoundsRules");
 /** The steps a strength of 1 is fought in: what computer players work out their odds by. */
 exports.STRENGTH_SCALE = 8;
+// A share as a number of sixteenths, which are exact however often they are taken off: tenths leave a trace, and so a
+//  fighter who has lost everything still standing.
+const sixteenths = (share) => share <= 0 ? 0 : Math.max(1, Math.round(share * 16)) / 16;
 /** The ids of the rules `combatRules` makes. */
 const combatRuleIds = (id) => ({
     firepower: `${id}:unit/yield/firepower`,
@@ -57,7 +60,7 @@ const combatRules = (game, { id, hitPoints = [], everyone = 10, firepower = 1, v
         ...(0, combatRoundsRules_1.combatRoundsRules)({ ruleRegistry: game.rules }, { id: ids.resolver, strengthScale: exports.STRENGTH_SCALE }),
         new CombatModifiers_1.CombatModifiers(ids.volleys, new Criterion_1.default((attacker) => volleys !== undefined && (0, kinds_1.isOf)(attacker, volleys.units)), new Effect_1.default((attacker, defender, terms) => ({
             ...terms,
-            defenderFirepower: terms.defenderFirepower * volleys.taken,
+            defenderFirepower: terms.defenderFirepower * sixteenths(volleys.taken),
         }))),
         new Strength_1.default(ids.matchups, new Low_1.default(), new Effect_1.default((attacker, defender, attack, defence) => matchups.forEach((matchup) => {
             if (matchup.attack !== undefined &&

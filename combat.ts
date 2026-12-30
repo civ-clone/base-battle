@@ -69,14 +69,19 @@ export type CombatOptions = {
   firepower?: number;
   /**
    * Those who strike from where they can hardly be struck: when one of `units` attacks, each round it loses costs it
-   *  only `taken` of what it would, from 0 to 1. It still fights until one side falls. At 0 it could never lose, and
-   *  every attack of it would kill.
+   *  only `taken` of what it would, from 0 to 1, to the nearest sixteenth. It still fights until one side falls. At 0
+   *  it could never lose, and every attack of it would kill.
    */
   volleys?: { units: readonly Kind[]; taken: number };
   matchups?: readonly Matchup[];
   formations?: readonly Formation[];
   leadership?: Leadership;
 };
+
+// A share as a number of sixteenths, which are exact however often they are taken off: tenths leave a trace, and so a
+//  fighter who has lost everything still standing.
+const sixteenths = (share: number): number =>
+  share <= 0 ? 0 : Math.max(1, Math.round(share * 16)) / 16;
 
 /** The ids of the rules `combatRules` makes. */
 export const combatRuleIds = (id: string) => ({
@@ -189,7 +194,8 @@ export const combatRules = (
       new Effect(
         (attacker: Unit, defender: Unit, terms: CombatTerms): CombatTerms => ({
           ...terms,
-          defenderFirepower: terms.defenderFirepower * volleys!.taken,
+          defenderFirepower:
+            terms.defenderFirepower * sixteenths(volleys!.taken),
         })
       )
     ),
