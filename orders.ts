@@ -214,7 +214,6 @@ export class FollowOrders extends Strategy {
           (canEnter(unit, tile, from, this.game.rules) &&
             (afloat
               ? tile.isWater() ||
-                tile === to ||
                 this.game.cities.getByTile(tile)?.player() === unit.player()
               : tile.isLand()))
       ),

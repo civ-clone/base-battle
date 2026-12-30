@@ -56,7 +56,7 @@ const combatRules = (game, { id, hitPoints = [], everyone = 10, firepower = 1, v
         (0, kinds_1.comrades)(game.units, unit, (other) => (0, kinds_1.isOf)(other, leadership.leaders)).length > 0;
     return [
         new Yield_1.Yield(ids.hitPoints, new Criterion_1.default((unit, unitYield) => unitYield instanceof Yields_1.HitPoints), new Effect_1.default((unit, unitYield) => unitYield.set(hitPoints.reduce((most, [UnitType, own]) => unit instanceof UnitType ? own : most, everyone), ids.hitPoints))),
-        new Yield_1.Yield(ids.firepower, new Criterion_1.default((unit, unitYield) => unitYield instanceof Yields_1.Firepower), new Effect_1.default((unit, unitYield) => unitYield.set(firepower, ids.firepower))),
+        new Yield_1.Yield(ids.firepower, new Criterion_1.default((unit, unitYield) => unitYield instanceof Yields_1.Firepower), new Effect_1.default((unit, unitYield) => unitYield.set(sixteenths(firepower), ids.firepower))),
         ...(0, combatRoundsRules_1.combatRoundsRules)({ ruleRegistry: game.rules }, { id: ids.resolver, strengthScale: exports.STRENGTH_SCALE }),
         new CombatModifiers_1.CombatModifiers(ids.volleys, new Criterion_1.default((attacker) => volleys !== undefined && (0, kinds_1.isOf)(attacker, volleys.units)), new Effect_1.default((attacker, defender, terms) => ({
             ...terms,

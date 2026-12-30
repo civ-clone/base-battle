@@ -129,7 +129,6 @@ class FollowOrders extends Strategy_1.default {
                 ((0, CanEnter_1.canEnter)(unit, tile, from, this.game.rules) &&
                     (afloat
                         ? tile.isWater() ||
-                            tile === to ||
                             ((_a = this.game.cities.getByTile(tile)) === null || _a === void 0 ? void 0 : _a.player()) === unit.player()
                         : tile.isLand()));
         }), now = steps.get(from);

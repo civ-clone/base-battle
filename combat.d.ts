@@ -42,7 +42,10 @@ export type CombatOptions = {
   hitPoints?: readonly (readonly [Kind, number])[];
   /** The hit points of everyone else: 10 if not given. */
   everyone?: number;
-  /** What each round a unit wins costs the other: 1 if not given. */
+  /**
+   * What each round a unit wins costs the other: 1 if not given, and to the nearest sixteenth. A rule of someone else's
+   *  that multiplies it should keep to such shares too: a battle that takes off thirds never comes out even.
+   */
   firepower?: number;
   /**
    * Those who strike from where they can hardly be struck: when one of `units` attacks, each round it loses costs it

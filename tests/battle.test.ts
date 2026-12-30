@@ -118,6 +118,25 @@ describe('combat', (): void => {
     expect(strengths(enemy, foot)[1]).equal(3);
   });
 
+  it('takes a firepower that comes out even', async (): Promise<void> => {
+    const { game, harold, unit } = await setUp();
+
+    game.rules.register(
+      ...combatRules(game, { id: 'even', hitPoints: [], firepower: 1.2 })
+    );
+    expect(unit(harold, Foot, 2, 2).firepower().value()).equal(1.1875);
+  });
+
+  it('counts nobody at sea as a comrade of those ashore', async (): Promise<void> => {
+    const { game, harold, unit } = await battle(),
+      foot = unit(harold, Foot, 7, 2);
+
+    unit(harold, Foot, 8, 2);
+    expect(formationBonuses(game, [WALL], foot)).eql([]);
+    unit(harold, Foot, 6, 2);
+    expect(formationBonuses(game, [WALL], foot)).eql([['ShieldWall', 0.25]]);
+  });
+
   it('strengthens those beside a leader, attacking and defending, and not the leader', async (): Promise<void> => {
     const { harold, strengths, unit, william } = await battle(),
       horse = unit(harold, Horse, 2, 2),
