@@ -1,9 +1,14 @@
 import { Attack as AttackYield, Defence } from '@civ-clone/core-unit/Yields';
 import Attack from '@civ-clone/base-unit-action-attack/Attack';
+import CaptureCity from '@civ-clone/base-unit-action-capture-city/CaptureCity';
 import Criterion from '@civ-clone/core-rule/Criterion';
+import DefenderRank from '@civ-clone/core-unit/Rules/DefenderRank';
+import Disembark from '@civ-clone/base-unit-action-disembark/Disembark';
 import Effect from '@civ-clone/core-rule/Effect';
+import Fortify from '@civ-clone/base-unit-action-fortify/Fortify';
 import Game from '@civ-clone/core-game/Game';
 import Move from '@civ-clone/base-unit-action-move/Move';
+import Naval from '@civ-clone/base-unit-type-naval/Naval';
 import NoOrders from '@civ-clone/base-unit-action-no-orders/NoOrders';
 import PlayerAction from '@civ-clone/core-player/PlayerAction';
 import Priority from '@civ-clone/core-rule/Priority';
@@ -14,6 +19,7 @@ import Tile from '@civ-clone/core-world/Tile';
 import Unit from '@civ-clone/core-unit/Unit';
 import UnitAction from '@civ-clone/core-unit/Action';
 import { applyCombatModifiers } from '@civ-clone/base-combat-rounds/lib/CombatModifiers';
+import { canEnter } from '@civ-clone/core-unit/Rules/CanEnter';
 import {
   combatOdds,
   rollRange,
@@ -24,14 +30,16 @@ import strength from '@civ-clone/core-unit/strength';
 
 /**
  * What a computer player's unit is to do this turn.
- *  - `hold`: stay on its tile, and fight only who comes beside it.
- *  - `advance`: go to `to`, by land or by water as it goes, fighting who is in the way.
+ *  - `hold`: stay on its tile, and fight only who comes beside it. With `dig`, it digs in where it can when there is
+ *     nobody it would fight. A unit dug in isn't asked again, as it is at rest: it stays until it is moved or beaten.
+ *  - `advance`: go to `to`, by land or by water as it goes, fighting who is in the way, landing where it is aboard a
+ *     ship beside the way, and taking an enemy's city it finds empty.
  *  - `withdraw`: go to `to`, and fight nobody.
  *
  * It attacks beside it where it would win at least `odds` of the time (0 for whatever the cost, over 1 for never).
  */
 export type Order =
-  | { type: 'hold'; odds: number }
+  | { type: 'hold'; odds: number; dig?: boolean }
   | { type: 'advance'; to: Tile; odds: number }
   | { type: 'withdraw'; to: Tile };
 
@@ -43,13 +51,21 @@ export type OrderFor = (unit: Unit) => Order | null;
  *  nobody to fight.
  */
 export const oddsAt = (game: Game, attacker: Unit, tile: Tile): number => {
-  const [defending] = game.units
-    .getByTile(tile)
-    .map((unit: Unit): [Unit, AttackYield, Defence] => [
-      unit,
-      ...strength(attacker, unit, game.rules),
-    ])
-    .sort(([, , a], [, , b]): number => b.value() - a.value());
+  const ranked = game.rules.get(DefenderRank).length > 0,
+    [defending] = game.units
+      .getByTile(tile)
+      .map((unit: Unit): [Unit, AttackYield, Defence, number] => {
+        const [attack, defence] = strength(attacker, unit, game.rules),
+          // Whom the attack itself would find defending.
+          score = ranked
+            ? game.rules
+                .process(DefenderRank, attacker, unit, attack, defence)
+                .find((rank: number | undefined) => rank !== undefined)
+            : undefined;
+
+        return [unit, attack, defence, score ?? defence.value()];
+      })
+      .sort(([, , , a], [, , , b]): number => b - a);
 
   if (defending === undefined) {
     return 0;
@@ -75,17 +91,19 @@ export const oddsAt = (game: Game, attacker: Unit, tile: Tile): number => {
     attacker.hitPoints()[0],
     defender.hitPoints()[0],
     Math.max(0, terms.attackerFirepower),
-    Math.max(0, terms.defenderFirepower)
+    Math.max(0, terms.defenderFirepower),
+    terms.defenderRerolls
   );
 };
 
 /**
- * How many steps each tile is from `to`, over tiles of its own kind (land or water), whoever stands on them. A tile
- *  that can't be reached isn't there. `open` says which tiles can be gone through at all: all of them, without.
+ * How many steps each tile is from `to`, over the tiles `open` says can be gone through, whoever stands on them: those
+ *  of `to`'s own kind, land or water, if not given. One that can't be reached isn't there.
  */
 export const stepsTo = (
   to: Tile,
-  open: (tile: Tile) => boolean = (): boolean => true
+  open: (tile: Tile) => boolean = (tile: Tile): boolean =>
+    tile.isLand() === to.isLand()
 ): Map<Tile, number> => {
   const steps = new Map<Tile, number>([[to, 0]]),
     queue = [to];
@@ -95,11 +113,7 @@ export const stepsTo = (
       next = (steps.get(tile) as number) + 1;
 
     tile.getNeighbours().forEach((neighbour: Tile): void => {
-      if (
-        !steps.has(neighbour) &&
-        neighbour.isLand() === to.isLand() &&
-        open(neighbour)
-      ) {
+      if (!steps.has(neighbour) && open(neighbour)) {
         steps.set(neighbour, next);
         queue.push(neighbour);
       }
@@ -151,7 +165,14 @@ export class FollowOrders extends Strategy {
       return true;
     }
 
-    unit.action(new NoOrders(unit.tile(), unit.tile(), unit, this.game.rules));
+    const digIn =
+      order.type === 'hold' && order.dig
+        ? actionOf(unit, unit.tile(), Fortify)
+        : undefined;
+
+    unit.action(
+      digIn ?? new NoOrders(unit.tile(), unit.tile(), unit, this.game.rules)
+    );
 
     return true;
   }
@@ -180,10 +201,21 @@ export class FollowOrders extends Strategy {
     return true;
   }
 
-  // A step nearer to `to`, or along at the same distance where every nearer way is blocked. Never back.
+  // A step nearer to `to`, or along at the same distance where every nearer way is blocked, which is then all it does
+  //  this turn: with nothing to pay for a step (a railroad), it would go back and forth for ever. Never back.
   private step(unit: Unit, to: Tile): boolean {
     const from = unit.tile(),
-      steps = stepsTo(to),
+      afloat = unit instanceof Naval,
+      steps = stepsTo(
+        to,
+        (tile: Tile): boolean =>
+          // Where it is counts, though it be aboard, and a ship goes into a port.
+          tile === from ||
+          (canEnter(unit, tile, from, this.game.rules) &&
+            (afloat
+              ? tile.isWater() || this.game.cities.getByTile(tile) !== null
+              : tile.isLand()))
+      ),
       now = steps.get(from);
 
     if (now === undefined || now === 0) {
@@ -192,28 +224,44 @@ export class FollowOrders extends Strategy {
 
     const [best] = from
       .getNeighbours()
-      .flatMap((tile: Tile): [Move, number][] => {
+      .flatMap((tile: Tile): [Move, number, number][] => {
         const away = steps.get(tile);
 
         if (away === undefined || away > now) {
           return [];
         }
 
-        const move = actionOf(unit, tile, Move);
+        const move =
+          actionOf(unit, tile, Move) ??
+          actionOf(unit, tile, CaptureCity) ??
+          actionOf(unit, tile, Disembark);
 
         return move === undefined
           ? []
-          : [[move, away + this.game.units.getByTile(tile).length / 4]];
+          : [[move, away, this.game.units.getByTile(tile).length]];
       })
-      .sort(([, a], [, b]): number => a - b);
+      .sort(
+        ([, a, crowd], [, b, otherCrowd]): number => a - b || crowd - otherCrowd
+      );
 
     if (best === undefined) {
       return false;
     }
 
-    unit.action(best[0]);
+    const [move, away] = best;
 
-    return unit.tile() !== from;
+    unit.action(move);
+
+    if (unit.destroyed() || unit.tile() === from) {
+      return unit.destroyed();
+    }
+
+    if (away === now) {
+      unit.moves().set(0);
+      unit.setActive(false);
+    }
+
+    return true;
   }
 }
 

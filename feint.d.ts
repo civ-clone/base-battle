@@ -17,6 +17,9 @@ export type FeintOptions = {
   chance: number;
   /** How much each of `steadiedBy` takes off it. */
   steadies?: number;
+  /** Whether two units are enemies: those of different players, if not given. Say, for a battle with allies in it. */
+  enemies?: (a: Unit, b: Unit) => boolean;
+  /** The game's own dice, if not given. */
   random?: () => number;
 };
 export declare const feintRuleId: (id: string) => string;
@@ -28,11 +31,12 @@ export declare const breakingChance: (
 ) => number;
 /**
  * A retreat, feigned or not, that tempts the enemy out of its line. When a unit of `feigns` moves from beside an enemy
- *  of `breaks` to where none of that enemy's tile is beside it, the enemy may go after it: onto the tile it left, or
- *  the nearest free tile to it. It leaves its place in the wall, and whatever ground it stood on, and has no moves
- *  left to go back with. At most one from each tile goes, and only onto a tile nobody holds.
+ *  of `breaks` to where that enemy is no longer beside it, the enemy may go after it: onto the tile it left, or
+ *  a free one between them. So it leaves its place in the wall, whatever ground it stood on, and its digging in, and
+ *  can't go back before its own player's next turn. At most one from each tile goes, and only onto a tile nobody holds.
  *
- * It is for either side, and a computer player's soldiers and a person's break alike.
+ * It is for either side, and a computer player's soldiers and a person's break alike. Nobody leaves a city or a ship,
+ *  a chase tempts nobody else, and a unit carried away aboard a ship tempts nobody.
  */
 export declare const feintRules: (game: Game, options: FeintOptions) => Rule[];
 export default feintRules;

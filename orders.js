@@ -2,15 +2,21 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerOrders = exports.ordersPriorityRuleId = exports.FollowOrders = exports.stepsTo = exports.oddsAt = void 0;
 const Attack_1 = require("@civ-clone/base-unit-action-attack/Attack");
+const CaptureCity_1 = require("@civ-clone/base-unit-action-capture-city/CaptureCity");
 const Criterion_1 = require("@civ-clone/core-rule/Criterion");
+const DefenderRank_1 = require("@civ-clone/core-unit/Rules/DefenderRank");
+const Disembark_1 = require("@civ-clone/base-unit-action-disembark/Disembark");
 const Effect_1 = require("@civ-clone/core-rule/Effect");
+const Fortify_1 = require("@civ-clone/base-unit-action-fortify/Fortify");
 const Move_1 = require("@civ-clone/base-unit-action-move/Move");
+const Naval_1 = require("@civ-clone/base-unit-type-naval/Naval");
 const NoOrders_1 = require("@civ-clone/base-unit-action-no-orders/NoOrders");
 const Priority_1 = require("@civ-clone/core-rule/Priority");
 const Strategy_1 = require("@civ-clone/core-strategy/Strategy");
 const Priority_2 = require("@civ-clone/core-strategy/Rules/Priority");
 const Unit_1 = require("@civ-clone/core-unit/Unit");
 const CombatModifiers_1 = require("@civ-clone/base-combat-rounds/lib/CombatModifiers");
+const CanEnter_1 = require("@civ-clone/core-unit/Rules/CanEnter");
 const rounds_1 = require("@civ-clone/base-combat-rounds/lib/rounds");
 const combatRoundsRules_1 = require("@civ-clone/base-combat-rounds/lib/combatRoundsRules");
 const combat_1 = require("./combat");
@@ -20,32 +26,36 @@ const strength_1 = require("@civ-clone/core-unit/strength");
  *  nobody to fight.
  */
 const oddsAt = (game, attacker, tile) => {
-    const [defending] = game.units
+    const ranked = game.rules.get(DefenderRank_1.default).length > 0, [defending] = game.units
         .getByTile(tile)
-        .map((unit) => [
-        unit,
-        ...(0, strength_1.default)(attacker, unit, game.rules),
-    ])
-        .sort(([, , a], [, , b]) => b.value() - a.value());
+        .map((unit) => {
+        const [attack, defence] = (0, strength_1.default)(attacker, unit, game.rules), 
+        // Whom the attack itself would find defending.
+        score = ranked
+            ? game.rules
+                .process(DefenderRank_1.default, attacker, unit, attack, defence)
+                .find((rank) => rank !== undefined)
+            : undefined;
+        return [unit, attack, defence, score !== null && score !== void 0 ? score : defence.value()];
+    })
+        .sort(([, , , a], [, , , b]) => b - a);
     if (defending === undefined) {
         return 0;
     }
     const [defender, attack, defence] = defending, terms = (0, CombatModifiers_1.applyCombatModifiers)(game.rules, attacker, defender, (0, combatRoundsRules_1.combatTerms)(attacker, defender, attack, defence, Math.min(1, attacker.moves().value())));
-    return (0, rounds_1.combatOdds)((0, rounds_1.rollRange)(terms.attack, combat_1.STRENGTH_SCALE), (0, rounds_1.rollRange)(terms.defence, combat_1.STRENGTH_SCALE), attacker.hitPoints()[0], defender.hitPoints()[0], Math.max(0, terms.attackerFirepower), Math.max(0, terms.defenderFirepower));
+    return (0, rounds_1.combatOdds)((0, rounds_1.rollRange)(terms.attack, combat_1.STRENGTH_SCALE), (0, rounds_1.rollRange)(terms.defence, combat_1.STRENGTH_SCALE), attacker.hitPoints()[0], defender.hitPoints()[0], Math.max(0, terms.attackerFirepower), Math.max(0, terms.defenderFirepower), terms.defenderRerolls);
 };
 exports.oddsAt = oddsAt;
 /**
- * How many steps each tile is from `to`, over tiles of its own kind (land or water), whoever stands on them. A tile
- *  that can't be reached isn't there. `open` says which tiles can be gone through at all: all of them, without.
+ * How many steps each tile is from `to`, over the tiles `open` says can be gone through, whoever stands on them: those
+ *  of `to`'s own kind, land or water, if not given. One that can't be reached isn't there.
  */
-const stepsTo = (to, open = () => true) => {
+const stepsTo = (to, open = (tile) => tile.isLand() === to.isLand()) => {
     const steps = new Map([[to, 0]]), queue = [to];
     for (let index = 0; index < queue.length; index++) {
         const tile = queue[index], next = steps.get(tile) + 1;
         tile.getNeighbours().forEach((neighbour) => {
-            if (!steps.has(neighbour) &&
-                neighbour.isLand() === to.isLand() &&
-                open(neighbour)) {
+            if (!steps.has(neighbour) && open(neighbour)) {
                 steps.set(neighbour, next);
                 queue.push(neighbour);
             }
@@ -84,7 +94,10 @@ class FollowOrders extends Strategy_1.default {
         if (order.type !== 'hold' && this.step(unit, order.to)) {
             return true;
         }
-        unit.action(new NoOrders_1.default(unit.tile(), unit.tile(), unit, this.game.rules));
+        const digIn = order.type === 'hold' && order.dig
+            ? actionOf(unit, unit.tile(), Fortify_1.default)
+            : undefined;
+        unit.action(digIn !== null && digIn !== void 0 ? digIn : new NoOrders_1.default(unit.tile(), unit.tile(), unit, this.game.rules));
         return true;
     }
     // Attacks whoever beside it it has the best chance against, if that is good enough.
@@ -106,30 +119,46 @@ class FollowOrders extends Strategy_1.default {
         unit.action(best[0]);
         return true;
     }
-    // A step nearer to `to`, or along at the same distance where every nearer way is blocked. Never back.
+    // A step nearer to `to`, or along at the same distance where every nearer way is blocked, which is then all it does
+    //  this turn: with nothing to pay for a step (a railroad), it would go back and forth for ever. Never back.
     step(unit, to) {
-        const from = unit.tile(), steps = (0, exports.stepsTo)(to), now = steps.get(from);
+        const from = unit.tile(), afloat = unit instanceof Naval_1.default, steps = (0, exports.stepsTo)(to, (tile) => 
+        // Where it is counts, though it be aboard, and a ship goes into a port.
+        tile === from ||
+            ((0, CanEnter_1.canEnter)(unit, tile, from, this.game.rules) &&
+                (afloat
+                    ? tile.isWater() || this.game.cities.getByTile(tile) !== null
+                    : tile.isLand()))), now = steps.get(from);
         if (now === undefined || now === 0) {
             return false;
         }
         const [best] = from
             .getNeighbours()
             .flatMap((tile) => {
+            var _a, _b;
             const away = steps.get(tile);
             if (away === undefined || away > now) {
                 return [];
             }
-            const move = actionOf(unit, tile, Move_1.default);
+            const move = (_b = (_a = actionOf(unit, tile, Move_1.default)) !== null && _a !== void 0 ? _a : actionOf(unit, tile, CaptureCity_1.default)) !== null && _b !== void 0 ? _b : actionOf(unit, tile, Disembark_1.default);
             return move === undefined
                 ? []
-                : [[move, away + this.game.units.getByTile(tile).length / 4]];
+                : [[move, away, this.game.units.getByTile(tile).length]];
         })
-            .sort(([, a], [, b]) => a - b);
+            .sort(([, a, crowd], [, b, otherCrowd]) => a - b || crowd - otherCrowd);
         if (best === undefined) {
             return false;
         }
-        unit.action(best[0]);
-        return unit.tile() !== from;
+        const [move, away] = best;
+        unit.action(move);
+        if (unit.destroyed() || unit.tile() === from) {
+            return unit.destroyed();
+        }
+        if (away === now) {
+            unit.moves().set(0);
+            unit.setActive(false);
+        }
+        return true;
     }
 }
 exports.FollowOrders = FollowOrders;

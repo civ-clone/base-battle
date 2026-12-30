@@ -27,6 +27,8 @@ export type Formation = {
   units: readonly Kind[];
   each: number;
   most: number;
+  /** Attackers it is no shelter from: archers, whose arrows come down over it. */
+  except?: readonly Kind[];
 };
 /** Leaders who steady those round them: comrades on their tile, or beside it, fight at `strength` times their own. */
 export type Leadership = {
@@ -40,6 +42,17 @@ export type CombatOptions = {
   hitPoints?: readonly (readonly [Kind, number])[];
   /** The hit points of everyone else: 10 if not given. */
   everyone?: number;
+  /** What each round a unit wins costs the other: 1 if not given. */
+  firepower?: number;
+  /**
+   * Those who strike from where they can hardly be struck: when one of `units` attacks, each round it loses costs it
+   *  only `taken` of what it would, from 0 to 1. It still fights until one side falls. At 0 it could never lose, and
+   *  every attack of it would kill.
+   */
+  volleys?: {
+    units: readonly Kind[];
+    taken: number;
+  };
   matchups?: readonly Matchup[];
   formations?: readonly Formation[];
   leadership?: Leadership;
@@ -52,12 +65,17 @@ export declare const combatRuleIds: (id: string) => {
   leadership: string;
   matchups: string;
   resolver: string;
+  volleys: string;
 };
-/** What the formations of a side add to a defender's strength, each with its share of it: `[['ShieldWall', 0.4]]`. */
+/**
+ * What the formations of a side add to a defender's strength, each with its share of it: `[['ShieldWall', 0.4]]`.
+ *  Against `attacker`, if one is given, those that are no shelter from it are left out.
+ */
 export declare const formationBonuses: (
   game: Pick<Game, 'units'>,
   formations: readonly Formation[],
-  unit: Unit
+  unit: Unit,
+  attacker?: Unit
 ) => [string, number][];
 /**
  * Battles that wear units down. An attack is fought in rounds, each costing the loser of it a hit point, until one
@@ -70,7 +88,16 @@ export declare const formationBonuses: (
  */
 export declare const combatRules: (
   game: Game,
-  { id, hitPoints, everyone, matchups, formations, leadership }: CombatOptions
+  {
+    id,
+    hitPoints,
+    everyone,
+    firepower,
+    volleys,
+    matchups,
+    formations,
+    leadership,
+  }: CombatOptions
 ) => Rule[];
 /**
  * Each unit's hit points as `hitPoints`, `{ current, max }`, among its own data: what a UI draws a wounded unit's bar

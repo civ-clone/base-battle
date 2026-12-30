@@ -2,6 +2,7 @@ import { Kind, beside, comrades, isOf } from './kinds';
 import Action from '@civ-clone/core-unit/Action';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Effect from '@civ-clone/core-rule/Effect';
+import Fortified from '@civ-clone/base-unit-improvement-fortified/UnitImprovements/Fortified';
 import Game from '@civ-clone/core-game/Game';
 import Low from '@civ-clone/core-rule/Priorities/Low';
 import Move from '@civ-clone/base-unit-action-move/Move';
@@ -9,7 +10,7 @@ import Moved from '@civ-clone/core-unit/Rules/Moved';
 import Rule from '@civ-clone/core-rule/Rule';
 import Tile from '@civ-clone/core-world/Tile';
 import Unit from '@civ-clone/core-unit/Unit';
-import { instance as rngInstance } from '@civ-clone/core-random';
+import { canEnter } from '@civ-clone/core-unit/Rules/CanEnter';
 
 /** The engine event for soldiers who broke ranks: `(unit, withdrew, from)`, once `unit` has gone after `withdrew`. */
 export const BROKE_RANKS_EVENT = 'battle:broke-ranks';
@@ -27,6 +28,9 @@ export type FeintOptions = {
   chance: number;
   /** How much each of `steadiedBy` takes off it. */
   steadies?: number;
+  /** Whether two units are enemies: those of different players, if not given. Say, for a battle with allies in it. */
+  enemies?: (a: Unit, b: Unit) => boolean;
+  /** The game's own dice, if not given. */
   random?: () => number;
 };
 
@@ -50,14 +54,23 @@ export const breakingChance = (
 
 /**
  * A retreat, feigned or not, that tempts the enemy out of its line. When a unit of `feigns` moves from beside an enemy
- *  of `breaks` to where none of that enemy's tile is beside it, the enemy may go after it: onto the tile it left, or
- *  the nearest free tile to it. It leaves its place in the wall, and whatever ground it stood on, and has no moves
- *  left to go back with. At most one from each tile goes, and only onto a tile nobody holds.
+ *  of `breaks` to where that enemy is no longer beside it, the enemy may go after it: onto the tile it left, or
+ *  a free one between them. So it leaves its place in the wall, whatever ground it stood on, and its digging in, and
+ *  can't go back before its own player's next turn. At most one from each tile goes, and only onto a tile nobody holds.
  *
- * It is for either side, and a computer player's soldiers and a person's break alike.
+ * It is for either side, and a computer player's soldiers and a person's break alike. Nobody leaves a city or a ship,
+ *  a chase tempts nobody else, and a unit carried away aboard a ship tempts nobody.
  */
 export const feintRules = (game: Game, options: FeintOptions): Rule[] => {
-  const { id, feigns, breaks, random = rngInstance } = options;
+  const {
+    id,
+    feigns,
+    breaks,
+    enemies = (a: Unit, b: Unit): boolean => a.player() !== b.player(),
+    random = game.rng,
+  } = options;
+
+  let chasing = false;
 
   return [
     new Moved(
@@ -66,8 +79,11 @@ export const feintRules = (game: Game, options: FeintOptions): Rule[] => {
       new Low(),
       new Criterion(
         (unit: Unit, action: Action): boolean =>
-          action instanceof Move &&
+          !chasing &&
+          // A move of its own: not a landing, nor being carried.
+          (action.constructor as unknown) === Move &&
           isOf(unit, feigns) &&
+          !game.transports.hasUnit(unit) &&
           !unit.destroyed() &&
           action.from() !== unit.tile()
       ),
@@ -78,8 +94,10 @@ export const feintRules = (game: Game, options: FeintOptions): Rule[] => {
             game.units,
             left,
             (other: Unit): boolean =>
-              other.player() !== unit.player() &&
+              enemies(unit, other) &&
               isOf(other, breaks) &&
+              !game.transports.hasUnit(other) &&
+              game.cities.getByTile(other.tile()) === null &&
               // Still beside it, there is nobody to chase.
               !near.has(other.tile())
           ),
@@ -103,6 +121,7 @@ export const feintRules = (game: Game, options: FeintOptions): Rule[] => {
                 from.getNeighbours().includes(tile) &&
                 (tile === left || near.has(tile)) &&
                 tile.isLand() === from.isLand() &&
+                canEnter(other, tile, from, game.rules) &&
                 game.cities.getByTile(tile) === null &&
                 game.units.getByTile(tile).length === 0
             );
@@ -118,13 +137,21 @@ export const feintRules = (game: Game, options: FeintOptions): Rule[] => {
           // Out of its line, it is no longer dug in.
           game.unitImprovements
             .getByUnit(other)
+            .filter((improvement): boolean => improvement instanceof Fortified)
             .forEach((improvement): void =>
               game.unitImprovements.unregister(improvement)
             );
           other.setBusy();
           other.setTile(to);
           other.moves().set(0);
-          game.rules.process(Moved, other, chase);
+          chasing = true;
+
+          try {
+            game.rules.process(Moved, other, chase);
+          } finally {
+            chasing = false;
+          }
+
           other.setActive(false);
           game.engine.emit(BROKE_RANKS_EVENT, other, unit, from);
         });

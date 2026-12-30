@@ -5,6 +5,10 @@ import {
   HitPoints,
 } from '@civ-clone/core-unit/Yields';
 import AdditionalData from '@civ-clone/core-data-object/AdditionalData';
+import {
+  CombatModifiers,
+  CombatTerms,
+} from '@civ-clone/base-combat-rounds/lib/CombatModifiers';
 import CombatResolver from '@civ-clone/core-unit/Rules/CombatResolver';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Effect from '@civ-clone/core-rule/Effect';
@@ -44,6 +48,8 @@ export type Formation = {
   units: readonly Kind[];
   each: number;
   most: number;
+  /** Attackers it is no shelter from: archers, whose arrows come down over it. */
+  except?: readonly Kind[];
 };
 
 /** Leaders who steady those round them: comrades on their tile, or beside it, fight at `strength` times their own. */
@@ -59,6 +65,14 @@ export type CombatOptions = {
   hitPoints?: readonly (readonly [Kind, number])[];
   /** The hit points of everyone else: 10 if not given. */
   everyone?: number;
+  /** What each round a unit wins costs the other: 1 if not given. */
+  firepower?: number;
+  /**
+   * Those who strike from where they can hardly be struck: when one of `units` attacks, each round it loses costs it
+   *  only `taken` of what it would, from 0 to 1. It still fights until one side falls. At 0 it could never lose, and
+   *  every attack of it would kill.
+   */
+  volleys?: { units: readonly Kind[]; taken: number };
   matchups?: readonly Matchup[];
   formations?: readonly Formation[];
   leadership?: Leadership;
@@ -72,19 +86,27 @@ export const combatRuleIds = (id: string) => ({
   leadership: `${id}:unit/strength/leadership`,
   matchups: `${id}:unit/strength/matchups`,
   resolver: `${id}:unit/combat-resolver`,
+  volleys: `${id}:unit/combat-modifiers/volleys`,
 });
 
 const multiply = (strength: Attack | Defence, by: number, name: string): void =>
   strength.add(strength.value() * (by - 1), name);
 
-/** What the formations of a side add to a defender's strength, each with its share of it: `[['ShieldWall', 0.4]]`. */
+/**
+ * What the formations of a side add to a defender's strength, each with its share of it: `[['ShieldWall', 0.4]]`.
+ *  Against `attacker`, if one is given, those that are no shelter from it are left out.
+ */
 export const formationBonuses = (
   game: Pick<Game, 'units'>,
   formations: readonly Formation[],
-  unit: Unit
+  unit: Unit,
+  attacker?: Unit
 ): [string, number][] =>
   formations
-    .filter(({ units }: Formation): boolean => isOf(unit, units))
+    .filter(
+      ({ units, except = [] }: Formation): boolean =>
+        isOf(unit, units) && !(attacker !== undefined && isOf(attacker, except))
+    )
     .map(({ name, units, each, most }: Formation): [string, number] => [
       name,
       Math.min(
@@ -112,6 +134,8 @@ export const combatRules = (
     id,
     hitPoints = [],
     everyone = 10,
+    firepower = 1,
+    volleys,
     matchups = [],
     formations = [],
     leadership,
@@ -149,13 +173,26 @@ export const combatRules = (
           unitYield instanceof Firepower
       ),
       new Effect((unit: Unit, unitYield: Yield): void =>
-        unitYield.set(1, ids.firepower)
+        unitYield.set(firepower, ids.firepower)
       )
     ),
     ...(combatRoundsRules(
       { ruleRegistry: game.rules },
       { id: ids.resolver, strengthScale: STRENGTH_SCALE }
     ) as CombatResolver[]),
+    new CombatModifiers(
+      ids.volleys,
+      new Criterion(
+        (attacker: Unit): boolean =>
+          volleys !== undefined && isOf(attacker, volleys.units)
+      ),
+      new Effect(
+        (attacker: Unit, defender: Unit, terms: CombatTerms): CombatTerms => ({
+          ...terms,
+          defenderFirepower: terms.defenderFirepower * volleys!.taken,
+        })
+      )
+    ),
     new Strength(
       ids.matchups,
       new Low(),
@@ -195,7 +232,7 @@ export const combatRules = (
           attack: Attack,
           defence: Defence
         ): void =>
-          formationBonuses(game, formations, defender).forEach(
+          formationBonuses(game, formations, defender, attacker).forEach(
             ([name, share]: [string, number]): void =>
               multiply(defence, 1 + share, name)
           )

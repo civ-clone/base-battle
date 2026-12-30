@@ -36,12 +36,14 @@ registerOrders(game, 'my-battle', (unit) =>
 
 | | |
 | - | - |
-| `combatRules(game, options)` | Hit points, a firepower of 1, battles in rounds (`@civ-clone/base-combat-rounds`), and the strengths `matchups`, `formations` and `leadership` change. `combatRuleIds(id)` has the rules' ids |
+| `combatRules(game, options)` | Hit points, a `firepower` of 1 unless given, battles in rounds (`@civ-clone/base-combat-rounds`), and the strengths `matchups`, `formations` and `leadership` change. A formation is no shelter from the kinds in its `except`, and `volleys` lets archers who attack be struck back at for less. `combatRuleIds(id)` has the rules' ids |
 | `formationBonuses(game, formations, unit)` | What each formation adds to a unit where it stands, for a UI to say |
 | `hitPointsData()` | Each unit's `hitPoints`, `{ current, max }`, as an `AdditionalData` |
-| `feintRules(game, options)` | One soldier from each tile beside a unit that withdraws may leave the line to chase it. The engine emits `battle:broke-ranks` with the soldier, who withdrew, and the tile it left. `breakingChance(game, options, unit)` is the chance |
-| `registerOrders(game, id, orderFor)` | Computer players' units are given `hold`, `advance` or `withdraw`, or `null` to leave them to the player's own strategies |
+| `feintRules(game, options)` | One soldier from each tile beside a unit that withdraws may leave the line to chase it. Nobody leaves a city or a ship, and `enemies` says who counts as one where not everybody does. The engine emits `battle:broke-ranks` with the soldier, who withdrew, and the tile it left. `breakingChance(game, options, unit)` is the chance |
+| `registerOrders(game, id, orderFor)` | Computer players' units are given `hold`, `advance` or `withdraw`, or `null` to leave them to the player's own strategies. `hold` can `dig` in |
 | `oddsAt(game, attacker, tile)`, `stepsTo(tile)` | The chance an attack would win, and how far each tile is |
+
+A unit that is dug in is at rest, and isn't asked for orders until something moves it: give `dig` to those meant to stay.
 
 ## What a rule set still does
 

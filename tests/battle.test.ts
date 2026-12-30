@@ -12,8 +12,16 @@ import {
   stepsTo,
 } from '../index';
 import setUp, { Foot, Guard, Horse, King } from './lib/setUp';
+import ActionRule from '@civ-clone/core-unit/Rules/Action';
+import CanEnter from '@civ-clone/core-unit/Rules/CanEnter';
+import Criterion from '@civ-clone/core-rule/Criterion';
+import Effect from '@civ-clone/core-rule/Effect';
+import Fortified from '@civ-clone/base-unit-improvement-fortified/UnitImprovements/Fortified';
+import Fortify from '@civ-clone/base-unit-action-fortify/Fortify';
 import PlayerAction from '@civ-clone/core-player/PlayerAction';
+import Tile from '@civ-clone/core-world/Tile';
 import Unit from '@civ-clone/core-unit/Unit';
+import UnitImprovement from '@civ-clone/core-unit-improvement/UnitImprovement';
 import { expect } from 'chai';
 import strength from '@civ-clone/core-unit/strength';
 
@@ -124,6 +132,42 @@ describe('combat', (): void => {
   });
 });
 
+describe('volleys and firepower', (): void => {
+  it('costs an archer who attacks a share of each round it loses, and is no shelter behind a wall', async (): Promise<void> => {
+    const { game, harold, unit, william } = await setUp(),
+      wall = { ...WALL, except: [Horse] },
+      archer = unit(william, Horse, 3, 2),
+      foot = unit(harold, Foot, 2, 2),
+      odds = (): number => oddsAt(game, archer, foot.tile());
+
+    unit(harold, Foot, 1, 2);
+    expect(formationBonuses(game, [wall], foot)).length(1);
+    expect(formationBonuses(game, [wall], foot, archer)).eql([]);
+
+    const rules = combatRules(game, {
+      id: 'plain',
+      hitPoints: [],
+      firepower: 2,
+    });
+
+    game.rules.register(...rules);
+    expect(archer.firepower().value()).equal(2);
+
+    const plain = odds();
+
+    rules.forEach((rule) => game.rules.unregister(rule));
+    game.rules.register(
+      ...combatRules(game, {
+        id: 'volleys',
+        hitPoints: [],
+        firepower: 2,
+        volleys: { units: [Horse], taken: 0.5 },
+      })
+    );
+    expect(odds()).above(plain);
+  });
+});
+
 describe('a feigned retreat', (): void => {
   const options = {
       id: 'test',
@@ -185,6 +229,70 @@ describe('a feigned retreat', (): void => {
   });
 });
 
+describe('who a feigned retreat leaves where they are', (): void => {
+  const options = {
+    id: 'test',
+    feigns: [Horse],
+    breaks: [Foot, Horse],
+    chance: 1,
+    random: () => 0,
+  };
+
+  it('is one chase for one retreat, whoever can both feign and break', async (): Promise<void> => {
+    const { act, at, game, harold, unit, william } = await setUp();
+
+    game.rules.register(...feintRules(game, options));
+
+    const chaser = unit(harold, Horse, 2, 2),
+      // Beside where the chaser stood, and would be tempted by its going.
+      other = unit(william, Horse, 1, 2);
+
+    act(unit(william, Horse, 3, 2), 4, 2);
+    expect(at(chaser)).eql([3, 2]);
+    expect(at(other)).eql([1, 2]);
+  });
+
+  it('goes nowhere a rule keeps it out of, and keeps what it has but its digging in', async (): Promise<void> => {
+    const { act, at, game, harold, unit, william, world } = await setUp();
+
+    game.rules.register(
+      ...feintRules(game, options),
+      new CanEnter(
+        new Criterion((one: Unit, to: Tile): boolean => to === world.get(3, 2)),
+        new Effect((): boolean => false)
+      )
+    );
+
+    const foot = unit(harold, Foot, 2, 2);
+
+    class Drilled extends UnitImprovement {}
+
+    game.unitImprovements.register(new Drilled(foot), new Fortified(foot));
+    act(unit(william, Horse, 3, 2), 4, 2);
+
+    expect(at(foot)).not.eql([3, 2]);
+    expect(at(foot)).not.eql([2, 2]);
+    expect(
+      game.unitImprovements
+        .getByUnit(foot)
+        .map(({ constructor }) => constructor)
+    ).eql([Drilled]);
+  });
+
+  it('tempts nobody but an enemy', async (): Promise<void> => {
+    const { act, at, game, harold, unit, william } = await setUp();
+
+    game.rules.register(
+      ...feintRules(game, { ...options, enemies: (): boolean => false })
+    );
+
+    const foot = unit(harold, Foot, 2, 2);
+
+    act(unit(william, Horse, 3, 2), 4, 2);
+    expect(at(foot)).eql([2, 2]);
+  });
+});
+
 describe('orders', (): void => {
   const commanded = async (orderFor: (unit: Unit) => Order | null) => {
     const set = await battle();
@@ -229,6 +337,70 @@ describe('orders', (): void => {
     orders.set(foot, { type: 'withdraw', to: world.get(7, 5) });
     expect(await give(foot)).true;
     expect(at(foot)[0]).equal(5);
+  });
+
+  it('goes to where it is sent, however many are there', async (): Promise<void> => {
+    const { at, give, unit, william, world } = await commanded(() => ({
+        type: 'advance',
+        to: world.get(3, 2),
+        odds: 0.5,
+      })),
+      foot = unit(william, Foot, 2, 2);
+
+    Array.from({ length: 6 }, () => unit(william, Foot, 3, 2));
+    await give(foot);
+    expect(at(foot)).eql([3, 2]);
+  });
+
+  it('is done for the turn once it goes along and not nearer, however many moves it has', async (): Promise<void> => {
+    const { at, give, harold, unit, william, world } = await commanded(() => ({
+        type: 'advance',
+        to: world.get(6, 2),
+        // Nobody is worth attacking.
+        odds: 2,
+      })),
+      horse = unit(william, Horse, 3, 2);
+
+    [1, 2, 3].forEach((y) => unit(harold, Foot, 4, y));
+    await give(horse);
+
+    expect(at(horse)[0]).equal(3);
+    expect(at(horse)[1]).not.equal(2);
+    expect(horse.moves().value()).equal(0);
+  });
+
+  it('digs in when told to and there is nobody to fight', async (): Promise<void> => {
+    const { game, give, unit, william } = await commanded(() => ({
+        type: 'hold',
+        odds: 0.5,
+        dig: true,
+      })),
+      foot = unit(william, Foot, 2, 2);
+
+    // Where there is no digging in, it stands.
+    await give(foot);
+    expect(foot.moves().value()).equal(0);
+
+    foot.moves().set(1);
+    game.rules.register(
+      new ActionRule(
+        new Criterion((one: Unit, to: Tile, from: Tile) => to === from),
+        new Effect(
+          (one: Unit, to: Tile, from: Tile) =>
+            new Fortify(
+              from,
+              to,
+              one,
+              game.rules,
+              game.turn,
+              game.unitImprovements
+            )
+        )
+      )
+    );
+    await give(foot);
+    expect(foot.busy()).not.equal(null);
+    expect(foot.busy()).not.equal(undefined);
   });
 
   it('attacks beside it only at the odds it is given', async (): Promise<void> => {

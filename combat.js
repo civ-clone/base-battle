@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.hitPointsData = exports.combatRules = exports.formationBonuses = exports.combatRuleIds = exports.STRENGTH_SCALE = void 0;
 const Yields_1 = require("@civ-clone/core-unit/Yields");
 const AdditionalData_1 = require("@civ-clone/core-data-object/AdditionalData");
+const CombatModifiers_1 = require("@civ-clone/base-combat-rounds/lib/CombatModifiers");
 const Criterion_1 = require("@civ-clone/core-rule/Criterion");
 const Effect_1 = require("@civ-clone/core-rule/Effect");
 const kinds_1 = require("./kinds");
@@ -21,12 +22,16 @@ const combatRuleIds = (id) => ({
     leadership: `${id}:unit/strength/leadership`,
     matchups: `${id}:unit/strength/matchups`,
     resolver: `${id}:unit/combat-resolver`,
+    volleys: `${id}:unit/combat-modifiers/volleys`,
 });
 exports.combatRuleIds = combatRuleIds;
 const multiply = (strength, by, name) => strength.add(strength.value() * (by - 1), name);
-/** What the formations of a side add to a defender's strength, each with its share of it: `[['ShieldWall', 0.4]]`. */
-const formationBonuses = (game, formations, unit) => formations
-    .filter(({ units }) => (0, kinds_1.isOf)(unit, units))
+/**
+ * What the formations of a side add to a defender's strength, each with its share of it: `[['ShieldWall', 0.4]]`.
+ *  Against `attacker`, if one is given, those that are no shelter from it are left out.
+ */
+const formationBonuses = (game, formations, unit, attacker) => formations
+    .filter(({ units, except = [] }) => (0, kinds_1.isOf)(unit, units) && !(attacker !== undefined && (0, kinds_1.isOf)(attacker, except)))
     .map(({ name, units, each, most }) => [
     name,
     Math.min(most, each *
@@ -43,13 +48,17 @@ exports.formationBonuses = formationBonuses;
  * The strengths fought at are the rule set's (the ground, being dug in), then each of `matchups`, `formations` and
  *  `leadership` that applies, multiplied together.
  */
-const combatRules = (game, { id, hitPoints = [], everyone = 10, matchups = [], formations = [], leadership, }) => {
+const combatRules = (game, { id, hitPoints = [], everyone = 10, firepower = 1, volleys, matchups = [], formations = [], leadership, }) => {
     const ids = (0, exports.combatRuleIds)(id), led = (unit) => leadership !== undefined &&
         (0, kinds_1.comrades)(game.units, unit, (other) => (0, kinds_1.isOf)(other, leadership.leaders)).length > 0;
     return [
         new Yield_1.Yield(ids.hitPoints, new Criterion_1.default((unit, unitYield) => unitYield instanceof Yields_1.HitPoints), new Effect_1.default((unit, unitYield) => unitYield.set(hitPoints.reduce((most, [UnitType, own]) => unit instanceof UnitType ? own : most, everyone), ids.hitPoints))),
-        new Yield_1.Yield(ids.firepower, new Criterion_1.default((unit, unitYield) => unitYield instanceof Yields_1.Firepower), new Effect_1.default((unit, unitYield) => unitYield.set(1, ids.firepower))),
+        new Yield_1.Yield(ids.firepower, new Criterion_1.default((unit, unitYield) => unitYield instanceof Yields_1.Firepower), new Effect_1.default((unit, unitYield) => unitYield.set(firepower, ids.firepower))),
         ...(0, combatRoundsRules_1.combatRoundsRules)({ ruleRegistry: game.rules }, { id: ids.resolver, strengthScale: exports.STRENGTH_SCALE }),
+        new CombatModifiers_1.CombatModifiers(ids.volleys, new Criterion_1.default((attacker) => volleys !== undefined && (0, kinds_1.isOf)(attacker, volleys.units)), new Effect_1.default((attacker, defender, terms) => ({
+            ...terms,
+            defenderFirepower: terms.defenderFirepower * volleys.taken,
+        }))),
         new Strength_1.default(ids.matchups, new Low_1.default(), new Effect_1.default((attacker, defender, attack, defence) => matchups.forEach((matchup) => {
             if (matchup.attack !== undefined &&
                 attacker instanceof matchup.unit &&
@@ -62,7 +71,7 @@ const combatRules = (game, { id, hitPoints = [], everyone = 10, matchups = [], f
                 multiply(defence, matchup.defence, 'Matchup');
             }
         }))),
-        new Strength_1.default(ids.formation, new Low_1.default(), new Effect_1.default((attacker, defender, attack, defence) => (0, exports.formationBonuses)(game, formations, defender).forEach(([name, share]) => multiply(defence, 1 + share, name)))),
+        new Strength_1.default(ids.formation, new Low_1.default(), new Effect_1.default((attacker, defender, attack, defence) => (0, exports.formationBonuses)(game, formations, defender, attacker).forEach(([name, share]) => multiply(defence, 1 + share, name)))),
         new Strength_1.default(ids.leadership, new Low_1.default(), new Effect_1.default((attacker, defender, attack, defence) => {
             if (led(attacker)) {
                 multiply(attack, leadership.strength, 'Leadership');

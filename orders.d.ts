@@ -5,8 +5,10 @@ import Tile from '@civ-clone/core-world/Tile';
 import Unit from '@civ-clone/core-unit/Unit';
 /**
  * What a computer player's unit is to do this turn.
- *  - `hold`: stay on its tile, and fight only who comes beside it.
- *  - `advance`: go to `to`, by land or by water as it goes, fighting who is in the way.
+ *  - `hold`: stay on its tile, and fight only who comes beside it. With `dig`, it digs in where it can when there is
+ *     nobody it would fight. A unit dug in isn't asked again, as it is at rest: it stays until it is moved or beaten.
+ *  - `advance`: go to `to`, by land or by water as it goes, fighting who is in the way, landing where it is aboard a
+ *     ship beside the way, and taking an enemy's city it finds empty.
  *  - `withdraw`: go to `to`, and fight nobody.
  *
  * It attacks beside it where it would win at least `odds` of the time (0 for whatever the cost, over 1 for never).
@@ -15,6 +17,7 @@ export type Order =
   | {
       type: 'hold';
       odds: number;
+      dig?: boolean;
     }
   | {
       type: 'advance';
@@ -33,8 +36,8 @@ export type OrderFor = (unit: Unit) => Order | null;
  */
 export declare const oddsAt: (game: Game, attacker: Unit, tile: Tile) => number;
 /**
- * How many steps each tile is from `to`, over tiles of its own kind (land or water), whoever stands on them. A tile
- *  that can't be reached isn't there. `open` says which tiles can be gone through at all: all of them, without.
+ * How many steps each tile is from `to`, over the tiles `open` says can be gone through, whoever stands on them: those
+ *  of `to`'s own kind, land or water, if not given. One that can't be reached isn't there.
  */
 export declare const stepsTo: (
   to: Tile,
