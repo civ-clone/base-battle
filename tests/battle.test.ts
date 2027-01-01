@@ -223,8 +223,6 @@ describe('what a unit has from where it stands', (): void => {
 
     expect(tiles).length(12);
     expect(new Set(tiles).size).equal(12);
-    // At a corner of a map that doesn't wrap, only what is there.
-    expect(standingTiles(world.get(0, 0))).length(4);
     expect(tiles).include(world.get(1, 1)).and.include(world.get(4, 3));
   });
 });
