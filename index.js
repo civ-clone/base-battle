@@ -18,4 +18,5 @@ __exportStar(require("./combat"), exports);
 __exportStar(require("./feint"), exports);
 __exportStar(require("./kinds"), exports);
 __exportStar(require("./orders"), exports);
+__exportStar(require("./standing"), exports);
 //# sourceMappingURL=index.js.map

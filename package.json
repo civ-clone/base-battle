@@ -1,6 +1,6 @@
 {
   "name": "@civ-clone/base-battle",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Battles fought unit by unit for civ-clone scenarios: units that are worn down as they fight, some kinds that do better against others, a wall of men who shelter each other, leaders who steady those round them, soldiers who break ranks to chase a feigned retreat, and orders for a computer player's army. Rules to register for a game that wants them: importing it registers nothing.",
   "main": "index.js",
   "types": "index.d.ts",

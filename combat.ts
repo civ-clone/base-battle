@@ -127,6 +127,19 @@ export const formationBonuses = (
     ])
     .filter(([, share]: [string, number]): boolean => share > 0);
 
+/** What a leader on `unit`'s tile, or beside it, adds to its strength, as a share of it: 0 for a unit with none near. */
+export const leadershipBonus = (
+  game: Pick<Game, 'units'>,
+  leadership: Leadership | undefined,
+  unit: Unit
+): number =>
+  leadership !== undefined &&
+  comrades(game.units, unit, (other: Unit): boolean =>
+    isOf(other, leadership.leaders)
+  ).length > 0
+    ? leadership.strength - 1
+    : 0;
+
 /**
  * Battles that wear units down. An attack is fought in rounds, each costing the loser of it a hit point, until one
  *  side has none: the winner keeps its wounds, and is weaker for them in its next fight. For a game whose battles were
@@ -151,10 +164,7 @@ export const combatRules = (
 ): Rule[] => {
   const ids = combatRuleIds(id),
     led = (unit: Unit): boolean =>
-      leadership !== undefined &&
-      comrades(game.units, unit, (other: Unit): boolean =>
-        isOf(other, leadership.leaders)
-      ).length > 0;
+      leadershipBonus(game, leadership, unit) !== 0;
 
   return [
     new UnitYield(
