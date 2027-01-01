@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.hitPointsData = exports.combatRules = exports.formationBonuses = exports.combatRuleIds = exports.STRENGTH_SCALE = void 0;
+exports.hitPointsData = exports.combatRules = exports.leadershipBonus = exports.formationBonuses = exports.combatRuleIds = exports.STRENGTH_SCALE = void 0;
 const Yields_1 = require("@civ-clone/core-unit/Yields");
 const AdditionalData_1 = require("@civ-clone/core-data-object/AdditionalData");
 const CombatModifiers_1 = require("@civ-clone/base-combat-rounds/lib/CombatModifiers");
@@ -42,6 +42,12 @@ const formationBonuses = (game, formations, unit, attacker) => formations
 ])
     .filter(([, share]) => share > 0);
 exports.formationBonuses = formationBonuses;
+/** What a leader on `unit`'s tile, or beside it, adds to its strength, as a share of it: 0 for a unit with none near. */
+const leadershipBonus = (game, leadership, unit) => leadership !== undefined &&
+    (0, kinds_1.comrades)(game.units, unit, (other) => (0, kinds_1.isOf)(other, leadership.leaders)).length > 0
+    ? leadership.strength - 1
+    : 0;
+exports.leadershipBonus = leadershipBonus;
 /**
  * Battles that wear units down. An attack is fought in rounds, each costing the loser of it a hit point, until one
  *  side has none: the winner keeps its wounds, and is weaker for them in its next fight. For a game whose battles were
@@ -52,8 +58,7 @@ exports.formationBonuses = formationBonuses;
  *  `leadership` that applies, multiplied together.
  */
 const combatRules = (game, { id, hitPoints = [], everyone = 10, firepower = 1, volleys, matchups = [], formations = [], leadership, }) => {
-    const ids = (0, exports.combatRuleIds)(id), led = (unit) => leadership !== undefined &&
-        (0, kinds_1.comrades)(game.units, unit, (other) => (0, kinds_1.isOf)(other, leadership.leaders)).length > 0;
+    const ids = (0, exports.combatRuleIds)(id), led = (unit) => (0, exports.leadershipBonus)(game, leadership, unit) !== 0;
     return [
         new Yield_1.Yield(ids.hitPoints, new Criterion_1.default((unit, unitYield) => unitYield instanceof Yields_1.HitPoints), new Effect_1.default((unit, unitYield) => unitYield.set(hitPoints.reduce((most, [UnitType, own]) => unit instanceof UnitType ? own : most, everyone), ids.hitPoints))),
         new Yield_1.Yield(ids.firepower, new Criterion_1.default((unit, unitYield) => unitYield instanceof Yields_1.Firepower), new Effect_1.default((unit, unitYield) => unitYield.set(sixteenths(firepower), ids.firepower))),

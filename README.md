@@ -38,6 +38,8 @@ registerOrders(game, 'my-battle', (unit) =>
 | - | - |
 | `combatRules(game, options)` | Hit points, a `firepower` of 1 unless given, battles in rounds (`@civ-clone/base-combat-rounds`), and the strengths `matchups`, `formations` and `leadership` change. A formation is no shelter from the kinds in its `except`, and `volleys` lets archers who attack be struck back at for less. `combatRuleIds(id)` has the rules' ids |
 | `formationBonuses(game, formations, unit, attacker?)` | What each formation adds to a unit where it stands, for a UI to say |
+| `standingData(game, { formations, leadership })` | What each unit has from where it stands, as `AdditionalData` a UI can show on it: `leads`, `led` (what a leader beside it adds) and `sheltered` (each formation, with its share, its `except` aside). They tell of who is beside a unit, so send `led` and `sheltered` only to its own player |
+| `standingTiles(...tiles)` | Where that changes when a unit comes to or leaves `tiles`, for a UI to send those units again |
 | `hitPointsData()` | Each unit's `hitPoints`, `{ current, max }`, as an `AdditionalData` |
 | `feintRules(game, options)` | One soldier from each tile beside a unit that withdraws may leave the line to chase it. Nobody leaves a city or a ship, and `enemies` says who counts as one where not everybody does. The engine emits `battle:broke-ranks` with the soldier, who withdrew, and the tile it left. `breakingChance(game, options, unit)` is the chance |
 | `registerOrders(game, id, orderFor)` | Computer players' units are given `hold`, `advance` or `withdraw`, or `null` to leave them to the player's own strategies. `hold` can `dig` in |

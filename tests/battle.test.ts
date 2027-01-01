@@ -9,6 +9,8 @@ import {
   hitPointsData,
   oddsAt,
   registerOrders,
+  standingData,
+  standingTiles,
   stepsTo,
 } from '../index';
 import setUp, { Foot, Guard, Horse, King } from './lib/setUp';
@@ -148,6 +150,80 @@ describe('combat', (): void => {
     expect(strengths(horse, enemy)).eql([6, 2]);
     expect(strengths(enemy, horse)).eql([4, 3]);
     expect(strengths(enemy, king)[1]).equal(1);
+  });
+});
+
+describe('what a unit has from where it stands', (): void => {
+  const standing = async () => {
+    const set = await battle(),
+      data = standingData(set.game, OPTIONS);
+
+    return {
+      ...set,
+      of: (unit: Unit): { [key: string]: unknown } =>
+        Object.fromEntries(
+          data.map((item) => [item.key(), item.data(unit)] as [string, unknown])
+        ),
+    };
+  };
+
+  it('says who leads, who is led and what shelters them, only from their own side', async (): Promise<void> => {
+    const { harold, of, unit, william } = await standing(),
+      foot = unit(harold, Foot, 2, 2),
+      enemy = unit(william, Foot, 3, 3);
+
+    expect(of(foot)).eql({ leads: false, led: 0, sheltered: [] });
+
+    const king = unit(harold, King, 2, 3);
+
+    unit(harold, Foot, 1, 2);
+
+    expect(of(foot)).eql({
+      leads: false,
+      led: 0.5,
+      sheltered: [{ name: 'ShieldWall', share: 0.25 }],
+    });
+    expect(of(king)).eql({ leads: true, led: 0, sheltered: [] });
+    expect(of(enemy)).eql({ leads: false, led: 0, sheltered: [] });
+
+    king.destroy();
+    expect(of(foot).led).equal(0);
+    expect(of(king)).eql({ leads: true, led: 0, sheltered: [] });
+  });
+
+  it('gives shares that come out even, whatever a formation is no shelter from', async (): Promise<void> => {
+    const { game, harold, unit } = await battle(),
+      foot = unit(harold, Foot, 2, 2),
+      wall = { ...WALL, each: 0.1, except: [Horse] };
+
+    unit(harold, Foot, 1, 2);
+    unit(harold, Foot, 2, 2);
+    unit(harold, Foot, 3, 2);
+
+    expect(
+      standingData(game, { formations: [wall] }).map((item) => item.data(foot))
+    ).eql([false, 0, [{ name: 'ShieldWall', share: 0.3 }]]);
+  });
+
+  it('has nobody led where nobody leads', async (): Promise<void> => {
+    const { game, harold, unit } = await battle(),
+      foot = unit(harold, Foot, 2, 2);
+
+    unit(harold, King, 2, 3);
+    expect(standingData(game, {}).map((item) => item.data(foot))).eql([
+      false,
+      0,
+      [],
+    ]);
+  });
+
+  it('changes on the tiles a unit comes to or leaves, and those beside them, each once', async (): Promise<void> => {
+    const { world } = await battle(),
+      tiles = standingTiles(world.get(2, 2), world.get(3, 2));
+
+    expect(tiles).length(12);
+    expect(new Set(tiles).size).equal(12);
+    expect(tiles).include(world.get(1, 1)).and.include(world.get(4, 3));
   });
 });
 
