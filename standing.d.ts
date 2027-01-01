@@ -17,9 +17,13 @@ export type Sheltered = {
  *  `game.additionalData.register(...)`:
  *  - `leads`: whether it is one of the leaders;
  *  - `led`: what a leader beside it adds to its attack and its defence, or 0;
- *  - `sheltered`: each formation it stands in, with what that adds to its defence, whoever attacks.
+ *  - `sheltered`: each formation it stands in, with what that adds to its defence, except against those the formation is no
+ *    shelter from (`except`).
  *
  * `led` and `sheltered` change as others come and go (`standingTiles`).
+ *
+ * They tell of whoever stands beside the unit, seen or not, so a UI sends them to the unit's own player alone, unless
+ *  everyone sees the whole field.
  */
 export declare const standingData: (
   game: Pick<Game, 'units'>,

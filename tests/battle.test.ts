@@ -191,6 +191,20 @@ describe('what a unit has from where it stands', (): void => {
     expect(of(king)).eql({ leads: true, led: 0, sheltered: [] });
   });
 
+  it('gives shares that come out even, whatever a formation is no shelter from', async (): Promise<void> => {
+    const { game, harold, unit } = await battle(),
+      foot = unit(harold, Foot, 2, 2),
+      wall = { ...WALL, each: 0.1, except: [Horse] };
+
+    unit(harold, Foot, 1, 2);
+    unit(harold, Foot, 2, 2);
+    unit(harold, Foot, 3, 2);
+
+    expect(
+      standingData(game, { formations: [wall] }).map((item) => item.data(foot))
+    ).eql([false, 0, [{ name: 'ShieldWall', share: 0.3 }]]);
+  });
+
   it('has nobody led where nobody leads', async (): Promise<void> => {
     const { game, harold, unit } = await battle(),
       foot = unit(harold, Foot, 2, 2);
@@ -209,6 +223,8 @@ describe('what a unit has from where it stands', (): void => {
 
     expect(tiles).length(12);
     expect(new Set(tiles).size).equal(12);
+    // At a corner of a map that doesn't wrap, only what is there.
+    expect(standingTiles(world.get(0, 0))).length(4);
     expect(tiles).include(world.get(1, 1)).and.include(world.get(4, 3));
   });
 });
